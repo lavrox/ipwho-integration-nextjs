@@ -137,6 +137,9 @@ async function check(dir, variant, fakeApi) {
     for (const [path, extra] of [
       ['/shop/'], ['/SHOP'], ['/%73hop'], ['//shop'], ['/shop?_rsc=1', { RSC: '1' }], ['/shop.rsc'],
       ['/shop', { RSC: '1', 'Next-Router-Prefetch': '1' }], ['/shop', { 'x-middleware-subrequest': 'middleware:middleware:middleware:middleware:middleware' }],
+      // The addresses Next.js prefetches page parts from.
+      ['/shop.segments/_tree.segment.rsc'], ['/shop.segments/shop/__PAGE__.segment.rsc'],
+      ['/shop', { RSC: '1', 'Next-Router-Prefetch': '1', 'Next-Router-Segment-Prefetch': '/shop/__PAGE__' }],
     ]) {
       const other = await get(path, '91.0.0.1', extra);
       assert.doesNotMatch(other.body, /SHOP-CONTENT/, `${path} ${JSON.stringify(extra)} got through (${other.status})`);
