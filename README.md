@@ -131,7 +131,7 @@ Failures are printed with `console.warn`. Pass `onError` to send them elsewhere.
 
 ## Behind a proxy
 
-Next.js has no trusted-proxy setting, so the package has one: `trustedProxies`, the number of proxies you control that add to `X-Forwarded-For`. The address is counted from the right of that header. The default is `0`: the header is not trusted, and no country is known until you set this or `getIp`. Too low, and every visitor looks like your proxy, so no country is known. Too high, and a visitor can choose their own address and get past your rules.
+Next.js has no trusted-proxy setting, so the package has one: `trustedProxies`, the number of proxies you control that add to `X-Forwarded-For`. The address is counted from the right of that header. The default is `0`: the header is not trusted, and no country is known until you set this or `getIp`. Too low, and every visitor looks like your proxy: they all get no country, or the proxy's country, and no error says so. Too high, and a visitor can choose their own address and get past your rules.
 
 `next start` with nothing in front keeps an `X-Forwarded-For` header the visitor sends, so leave `trustedProxies` at `0` there. To know your visitors' addresses, put a reverse proxy in front.
 
