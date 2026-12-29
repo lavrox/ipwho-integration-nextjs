@@ -249,6 +249,52 @@ test('a known country is kept when a later lookup fails or is refused', async ()
   }
 });
 
+test('a late burst reply does not shorten a longer pause', async () => {
+  const api = fakeApi(async (url, init, n) => {
+    await wait(n === 1 ? 20 : 60);
+    return json(429, { error: n === 1 ? 'rate_limit_exceeded' : 'burst_limit_exceeded' });
+  });
+  const { get } = app({}, {}, api);
+  await Promise.all([get('91.0.0.1'), get('91.0.0.2')]);
+  assert.equal(api.calls.length, 2);
+  await wait(1100);
+  assert.equal((await get('91.0.0.3')).error, 'rate_limit_exceeded');
+  assert.equal(api.calls.length, 2);
+});
+
+test('an async onError that rejects does not crash or fail the request', async () => {
+  const onError = async () => {
+    throw new Error('logger down');
+  };
+  assert.equal((await app({ onError }, {}, fakeApi(() => json(500, {}))).get('91.0.0.1')).error, 'http_500');
+  await wait(20); // an unhandled rejection would fail this test
+});
+
+test('a signed result is accepted for about a minute only', async (t) => {
+  const { ipwho, run } = app();
+  const signed = (await run('91.0.0.1')).headers.get('x-middleware-request-x-ipwho-result');
+  const headers = new Headers({ 'x-ipwho-result': signed });
+  const now = Date.now();
+  const clock = t.mock.method(Date, 'now', () => now + 50_000);
+  assert.equal((await ipwho.lookup(headers)).countryCode, 'DE');
+  for (const offset of [70_000, -70_000]) {
+    clock.mock.mockImplementation(() => now + offset);
+    // No forwarded address here, so nothing but the header could give a country.
+    assert.equal((await ipwho.lookup(headers)).error, 'no_public_ip', String(offset));
+  }
+});
+
+test('a rule covers the addresses the page parts are served from', async () => {
+  const { status } = app({}, { rules: [blockCountries(['DE'], { path: '/shop' })] });
+  for (const path of ['/shop.rsc', '/shop.segments/_tree.segment.rsc', '/shop.segments/shop/__PAGE__.segment.rsc',
+    '/shop.segments/shop/__PAGE__.segment', '/SHOP.segments/shop/__PAGE__.segment.rsc', '/shop/a.rsc']) {
+    assert.equal(await status('91.0.0.1', path), 403, path);
+  }
+  for (const path of ['/shopping.rsc', '/other.segments/shop/__PAGE__.segment.rsc']) {
+    assert.equal(await status('91.0.0.1', path), 200, path);
+  }
+});
+
 test('errors reported to onError never contain the key', async () => {
   const seen = [];
   const api = fakeApi(() => Promise.reject(new TypeError('bad header: secret-key-123')));

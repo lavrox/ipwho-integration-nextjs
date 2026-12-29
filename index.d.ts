@@ -1,4 +1,4 @@
-import type { NextRequest } from 'next/server';
+import type { NextRequest } from 'next/server.js';
 
 /** The `data` object of the API reply, with the API's own key names. */
 export interface IpwhoData {

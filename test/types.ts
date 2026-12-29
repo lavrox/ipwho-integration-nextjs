@@ -28,6 +28,8 @@ export async function GET(request: Request) {
 
 export const pagesRouter = (req: { headers: Record<string, string | string[] | undefined> }) => ipwho.lookup(req.headers);
 
+// @ts-expect-error request is a NextRequest, not "any"
+createIpwho({ skip: (request) => request.notAThing === true });
 // @ts-expect-error "unknown" takes only "allow" or "block"
 blockCountries(['KP'], { unknown: 'deny' });
 // @ts-expect-error a list, not a string

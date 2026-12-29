@@ -16,6 +16,7 @@ import { join } from 'node:path';
 const root = join(import.meta.dirname, '..');
 const major = process.env.NEXT_MAJOR || '16';
 const GERMANY = JSON.parse(readFileSync(join(root, 'test/reply-91.0.0.1.json'), 'utf8'));
+const FRANCE = { success: true, data: { geoLocation: { countryCode: 'FR', country: 'France', is_in_eu: true } } };
 const AUSTRALIA = {
   success: true,
   data: { geoLocation: { countryCode: 'AU', country: 'Australia', is_in_eu: false }, currency: { code: 'AUD' } },
@@ -26,10 +27,12 @@ const AUSTRALIA = {
 const VARIANTS = {
   16: {
     proxy: { file: 'proxy.js', name: 'proxy', runtime: 'nodejs' },
+    'base-path': { file: 'proxy.js', name: 'proxy', runtime: 'nodejs', base: '/base' },
     middleware: { file: 'middleware.js', name: 'middleware', runtime: 'edge' },
   },
   15: {
     middleware: { file: 'middleware.js', name: 'middleware', runtime: 'edge' },
+    'base-path': { file: 'middleware.js', name: 'middleware', runtime: 'edge', base: '/base' },
     'middleware-node': { file: 'middleware.js', name: 'middleware', runtime: 'nodejs', config: "runtime: 'nodejs', " },
   },
 }[major];
@@ -46,6 +49,7 @@ const api = http.createServer((req, res) => {
   if (ip === '91.0.0.1') return send(200, GERMANY);
   if (ip === '91.0.0.2') return send(200, AUSTRALIA);
   if (ip === '91.0.0.4') return undefined; // never answers
+  if (ip === '91.0.0.5') return send(200, FRANCE);
   return send(500, { success: false, message: 'lookup error' });
 });
 
@@ -103,8 +107,11 @@ async function startApp(dir, env) {
 // --- the checks -----------------------------------------------------------
 async function check(dir, variant, fakeApi) {
   calls.length = 0;
-  const app = await startApp(dir, { FAKE_API: fakeApi, IPWHO_API_KEY: 'test-key-123' });
-  const get = (path, ip, extra = {}) => request(app.port, path, { ...(ip ? { 'X-Forwarded-For': ip } : {}), ...extra });
+  const app = await startApp(dir, { FAKE_API: fakeApi, IPWHO_API_KEY: 'test-key-123', TEST_BASE_PATH: variant.base ?? '' });
+  const base = variant.base ?? '';
+  // Every address below is inside the app's basePath; '/' is the basePath itself.
+  const at = (path) => (base && path === '/' ? base : `${base}${path}`);
+  const get = (path, ip, extra = {}) => request(app.port, at(path), { ...(ip ? { 'X-Forwarded-For': ip } : {}), ...extra });
   const who = async (path, ip, extra) => {
     const res = await get(path, ip, extra);
     assert.equal(res.status, 200, `${path} ${ip}`);
@@ -128,6 +135,12 @@ async function check(dir, variant, fakeApi) {
     // A server component, the same way.
     assert.match((await get('/', '91.0.0.1')).body, /data-country="DE"/);
     assert.equal(calls.length, 1);
+
+    // A rule with no path covers the home page and every other page.
+    for (const path of ['/', '/shop', '/sorry']) {
+      assert.equal((await get(path, '91.0.0.5')).status, 403, `${at(path)} with a rule for every path`);
+    }
+    assert.equal((await get('/', '91.0.0.2')).status, 200);
 
     // Country rules.
     const refused = await get('/shop', '91.0.0.1');
@@ -192,9 +205,9 @@ async function check(dir, variant, fakeApi) {
   }
 
   // Without a key nothing is let through.
-  const keyless = await startApp(dir, { FAKE_API: fakeApi, IPWHO_API_KEY: '' });
+  const keyless = await startApp(dir, { FAKE_API: fakeApi, IPWHO_API_KEY: '', TEST_BASE_PATH: variant.base ?? '' });
   try {
-    const res = await request(keyless.port, '/shop', { 'X-Forwarded-For': '91.0.0.2' });
+    const res = await request(keyless.port, `${variant.base ?? ''}/shop`, { 'X-Forwarded-For': '91.0.0.2' });
     assert.equal(res.status, 500);
     assert.doesNotMatch(res.body, /SHOP-CONTENT/);
     assert.match(keyless.output(), /set IPWHO_API_KEY/);
@@ -225,13 +238,15 @@ try {
     writeFileSync(join(dir, variant.file), [
       "import { guard } from './guard.js';",
       `export const ${variant.name} = guard;`,
-      `export const config = { ${variant.config ?? ''}matcher: '/((?!_next/static|_next/image|api/open).*)' };`,
+      `export const config = { ${variant.config ?? ''}matcher: ['/', '/((?!_next/static|_next/image|api/open).*)'] };`,
       '',
     ].join('\n'));
-    console.log(`Next.js ${major}, ${variant.file}, ${variant.runtime} runtime: building`);
+    const label = `Next.js ${major}, ${variant.file}, ${variant.runtime} runtime${variant.base ? `, basePath ${variant.base}` : ''}`;
+    console.log(`${label}: building`);
+    env.TEST_BASE_PATH = variant.base ?? '';
     run(process.execPath, ['node_modules/next/dist/bin/next', 'build'], dir);
     await check(dir, variant, fakeApi);
-    console.log(`Next.js ${major}, ${variant.file}, ${variant.runtime} runtime: ok`);
+    console.log(`${label}: ok`);
   }
 } finally {
   api.closeAllConnections();

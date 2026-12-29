@@ -49,7 +49,7 @@ export const proxy = ipwho.proxy({
   ],
 });
 
-export const config = { matcher: '/((?!_next/static|_next/image|favicon.ico).*)' };
+export const config = { matcher: ['/', '/((?!_next/static|_next/image|favicon.ico).*)'] };
 ```
 
 With Next.js 15, or to use the Edge runtime (the name is deprecated in Next.js 16), name the file `middleware.js` and write `export const middleware = ipwho.proxy(...)`.
@@ -67,7 +67,7 @@ export default async function Page() {
 }
 ```
 
-In a route handler use `ipwho.lookup(request.headers)`; in the Pages Router, `ipwho.lookup(req.headers)`. When the proxy ran for the request, `lookup()` uses its answer. When it did not, `lookup()` looks the address up itself, so it also works with no proxy file. The answer travels from the proxy in a request header signed with your key, so a header a visitor makes up is ignored.
+In a route handler use `ipwho.lookup(request.headers)`; in the Pages Router, `ipwho.lookup(req.headers)`. When the proxy ran for the request, `lookup()` uses its answer. When it did not, `lookup()` looks the address up itself, so it also works with no proxy file. The answer travels from the proxy in the `x-ipwho-result` request header, signed with your key and accepted for one minute, so a header a visitor makes up is ignored.
 
 ## What `lookup()` returns
 
@@ -105,7 +105,7 @@ blockCountries(['AQ'], {
 
 Know where rules do and don't run:
 
-- Only on paths your `matcher` includes. A path left out has no country rules.
+- Only on paths your `matcher` includes. A path left out has no country rules. Keep the `'/'` entry: with `basePath` or Pages Router `i18n`, the other pattern does not match the home page.
 - `path` is a plain path, without your `basePath`, matched without regard to case. With a `[locale]` segment in your routes, list each one (`/en/shop`, `/de/shop`).
 - Rules see the address the visitor asked for, not where a `rewrites` entry in `next.config` sends it. `skipProxyUrlNormalize` changes the addresses the proxy sees, so leave it off.
 - A Server Function (server action) can be called from another page's address. Check `countryCode` inside the action as well.
@@ -170,6 +170,10 @@ For `ipwho.proxy()`:
 | --- | --- | --- |
 | `rules` | `[]` | Made with `blockCountries(codes, options)` and `allowCountries(codes, options)`. |
 | `onAllow(request, info, requestHeaders)` | none | Your own proxy logic for requests that pass. Return a response, or nothing to carry on. Give a rewrite `{ request: { headers: requestHeaders } }` so server code reuses the answer. |
+
+## Keep the proxy's header in your app
+
+Request headers the proxy adds travel with the request. `x-ipwho-result` holds the visitor's address and location, so do not send it to another origin: don't pass `requestHeaders` to a rewrite or `fetch` that goes elsewhere (delete the header first), and remember that an external `rewrites` entry in `next.config` forwards it too, unless the `matcher` leaves that path out.
 
 ## Privacy
 

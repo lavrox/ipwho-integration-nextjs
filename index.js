@@ -11,6 +11,10 @@ import { DAY, createFinder, deepFreeze, info, publicIp } from './lookup.js';
 // sends the header on a path the proxy doesn't run on is ignored.
 const RESULT_HEADER = 'x-ipwho-result';
 
+// How old a signed answer may be. The proxy hands it straight to your server
+// code, so anything older is being replayed.
+const RESULT_LIFETIME_MS = 60_000;
+
 const RULE = Symbol.for('ipwho.nextjs.rule');
 const encoder = new TextEncoder();
 
@@ -48,7 +52,8 @@ export function createIpwho(options = {}) {
     error.code = code;
     error.status = status;
     try {
-      onError(error);
+      // An async logger that fails must not become an unhandled rejection.
+      Promise.resolve(onError(error)).catch(() => {});
     } catch {
       // A broken logger must not break the request.
     }
@@ -75,20 +80,23 @@ export function createIpwho(options = {}) {
 
   async function sign(result) {
     const { hmac } = await secrets();
-    const payload = encodeURIComponent(JSON.stringify(result));
+    const payload = encodeURIComponent(JSON.stringify({ at: Date.now(), result }));
     const signature = new Uint8Array(await crypto.subtle.sign('HMAC', hmac, encoder.encode(payload)));
     const hex = Array.from(signature, (byte) => byte.toString(16).padStart(2, '0')).join('');
     return `${hex}.${payload}`;
   }
 
-  /** The result in a header this app signed, or null. */
+  /** The result in a header this app signed in the last minute, or null. */
   async function verify(value) {
     const match = /^([0-9a-f]{64})\.(.+)$/.exec(value ?? '');
     if (!match) return null;
     const { hmac } = await secrets();
     const signature = Uint8Array.from(match[1].match(/../g), (byte) => parseInt(byte, 16));
     const ok = await crypto.subtle.verify('HMAC', hmac, signature, encoder.encode(match[2]));
-    return ok ? deepFreeze(JSON.parse(decodeURIComponent(match[2]))) : null;
+    if (!ok) return null;
+    const { at, result } = JSON.parse(decodeURIComponent(match[2]));
+    // Either way round, because the two clocks may differ a little.
+    return Math.abs(Date.now() - at) <= RESULT_LIFETIME_MS ? deepFreeze(result) : null;
   }
 
   // Counts from the right of X-Forwarded-For: each proxy you control adds the
@@ -194,7 +202,13 @@ function normalisePath(pathname) {
       return run;
     }
   });
-  return decoded.replace(/[\\/]+/g, '/').replace(/(.)\/$/, '$1').toLowerCase();
+  return decoded
+    .replace(/[\\/]+/g, '/')
+    .toLowerCase()
+    // The addresses a page's parts are served from count as the page.
+    .replace(/\.segments\/.+\.segment(\.rsc)?$/, '')
+    .replace(/\.rsc$/, '')
+    .replace(/(.)\/$/, '$1');
 }
 
 function pathMatcher(path, name) {

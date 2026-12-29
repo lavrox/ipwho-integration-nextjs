@@ -174,7 +174,8 @@ export function createFinder({ timeoutMs, cacheTtlMs, maxEntries, fetchImpl, rep
     const code = typeof body?.error === 'string' ? body.error : status === 200 ? 'bad_response' : `http_${status}`;
     if (status === 401 || status === 403 || status === 429) {
       const wait = code === 'burst_limit_exceeded' ? SECOND : MINUTE;
-      paused = { until: Date.now() + wait, code };
+      // A burst reply that arrives late must not cut a longer pause short.
+      if (Date.now() + wait > paused.until) paused = { until: Date.now() + wait, code };
       return fail(code, 0, status);
     }
     return fail(code, MINUTE, status);

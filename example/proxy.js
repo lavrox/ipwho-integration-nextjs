@@ -10,4 +10,5 @@ export const proxy = ipwho.proxy({
   ],
 });
 
-export const config = { matcher: '/((?!_next/static|_next/image|favicon.ico).*)' };
+// '/' is listed too: with basePath or i18n, the second pattern misses the home page.
+export const config = { matcher: ['/', '/((?!_next/static|_next/image|favicon.ico).*)'] };
