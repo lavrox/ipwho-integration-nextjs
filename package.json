@@ -1,0 +1,69 @@
+{
+  "name": "@ipwho/nextjs",
+  "version": "0.1.0",
+  "description": "Next.js proxy (middleware) and server helpers for the IPWho.org IP geolocation API (https://www.ipwho.org): the visitor's country, currency, time zone and VPN/Tor flags, with country block and allow lists.",
+  "license": "MIT",
+  "author": "Lavrox",
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "lookup.js"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/proxy.test.js",
+    "test:types": "tsc -p test/tsconfig.json",
+    "test:app": "node scripts/test-app.mjs",
+    "prepublishOnly": "npm test"
+  },
+  "keywords": [
+    "nextjs",
+    "next",
+    "middleware",
+    "proxy",
+    "geoip",
+    "ip-geolocation",
+    "geolocation",
+    "country-blocking",
+    "geoblocking",
+    "vpn-detection",
+    "currency",
+    "timezone",
+    "ipwho",
+    "lavrox"
+  ],
+  "homepage": "https://www.ipwho.org",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lavrox/ipwho-integration-nextjs.git"
+  },
+  "bugs": {
+    "url": "https://github.com/lavrox/ipwho-integration-nextjs/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "next": "^15.5.0 || ^16.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "5.9"
+  }
+}
